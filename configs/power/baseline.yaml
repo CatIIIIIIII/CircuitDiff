@@ -1,0 +1,115 @@
+# @package _global_
+# Power prediction baseline configuration
+
+general:
+  name: 'power_baseline'
+  gpus: 1
+  check_val_every_n_epochs: 1
+  num_sanity_val_steps: 0
+
+train:
+  n_epochs: 500
+  batch_size: 32
+  num_workers: 4
+  gradient_clip_val: 1.0
+  lr: 0.0001
+  weight_decay: 0.0001
+  scheduler_patience: 10
+  early_stopping_patience: 50
+  
+dataset:
+  name: 'property_prediction'
+  datadir: 'data_filtered'
+  feat_type: 'sog'
+  max_num_nodes: 256  # Filter out graphs with more nodes (e.g., 128, 256). null = no filter
+  property_names: ['power']  # Predict power
+  random_subset: null  # Use full dataset
+
+  # Property data split: always uses property data for splitting
+  custom_split_ratio: 0.9  # 9:1 train/test split ratio
+  custom_split_seed: 42  # Random seed for split (defaults to train.seed)
+  
+  # Outlier removal: ratio of outliers to remove
+  # Set to null to disable outlier removal
+  outlier_removal_ratio: 0.05  # Remove 5% outliers (2.5% top + 2.5% bottom)
+  outlier_removal_side: 'right'  # 'both' (symmetric), 'left' (bottom tail), or 'right' (top tail)
+                                # For right-skewed data (power), symmetric removal is appropriate
+
+  # Feature extraction options
+  keep_continuous_features: true  # Whether to keep continuous features (fanin, fanout, etc.) after one-hot encoding
+                                   # If false: only keep one-hot (11-dim for SOG, 24-dim for NLST)
+                                   # If true: keep all features (one-hot + continuous)
+
+  # Normalization options for better training stability
+  # Power has large scale differences - log transform + standard normalization recommended
+  normalization: null  # Z-score normalization after log transform
+  # normalization: 'robust'  # Alternative: robust scaling (less sensitive to outliers)
+  # normalization: null      # Not recommended for power prediction
+
+  # Log transformation - RECOMMENDED for power (positive values with large scale differences)
+  # Power range: 4.68 ~ 1230 (263x range) - log transform will normalize this
+  log_transform: ['power']  # Apply log transformation to power before normalization
+
+model:
+  n_layers: 9
+  hidden_dims:
+    dx: 256
+    de: 64
+    dy: 128
+    n_head: 8
+    dim_ffX: 256
+    dim_ffE: 128
+  dropout: 0.1
+  pooling: 'mean'  # mean, max, or add
+  
+  # ========== Dual-Branch Configuration ==========
+  # Enable dual-branch architecture to handle discrete + continuous features
+  # When enabled:
+  #   - Discrete features (11-dim one-hot) use pre-trained weights
+  #   - Continuous features (2-dim: fanin, fanout) use a new learnable branch
+  #   - Features are fused before transformer layers
+  use_dual_branch: true          # ✅ Enable dual-branch mode
+  num_continuous_features: 2     # fanin + fanout
+  continuous_hidden_dim: 64      # Hidden dimension for continuous branch
+  fusion_method: "concat"        # Fusion: "concat" or "add"
+  
+  # ========== Pre-trained SOG Encoder Configuration ==========
+  # Load pre-trained SOG encoder weights from a checkpoint file.
+  # If provided, the SOG encoder layers (lin_in_X, lin_in_E, tf_layers) will be
+  # initialized with weights from the checkpoint, replacing random initialization.
+  #
+  # Usage:
+  #   - Set to null to train from scratch (default)
+  #   - Set to checkpoint path to load pre-trained weights
+  #   - Example: 'checkpoints/pretrained_sog.ckpt' or absolute path
+  #
+  # Note: The checkpoint should contain SOG encoder weights with keys like:
+  #   - sog_lin_in_X.* (mapped to lin_in_X for discrete branch)
+  #   - sog_lin_in_E.* (mapped to lin_in_E)
+  #   - sog_tf_layers.* (mapped to tf_layers)
+  # The lin_in_y layer is skipped due to dimension mismatch (50-dim vs 1-dim).
+  # In dual-branch mode, sog_lin_in_X expects 11-dim input (discrete features only).
+  pretrained_sog_checkpoint: D:\Project\SparseDiff\outputs\cond_sog_nlst\500e_n256.ckpt
+  # pretrained_sog_checkpoint: null  # Set to checkpoint path to load pre-trained SOG encoder
+
+  # Freeze encoder layers after loading pre-trained weights
+  # If true, only the regression head will be trained (parameter-efficient fine-tuning)
+  # If false, the entire model will be fine-tuned (full fine-tuning)
+  freeze_encoder: false
+
+callbacks:
+  early_stopping:
+    enable: true
+    patience: 10
+    monitor: 'val/mae'
+    mode: 'min'
+  
+  model_checkpoint:
+    enable: true
+    monitor: 'val/mae'
+    mode: 'min'
+    save_top_k: 3
+    filename: 'best-{epoch:02d}-{val_mae:.4f}'
+    dirpath: 'checkpoints'
+
+

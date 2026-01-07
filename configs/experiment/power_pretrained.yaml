@@ -1,0 +1,77 @@
+# @package _global_
+# Power prediction with pre-trained SOG encoder
+# This config demonstrates loading pre-trained weights from conditional diffusion model
+
+general:
+  name: 'power_prediction_pretrained'
+  gpus: 1
+  check_val_every_n_epochs: 1
+  tensorboard_dir: 'tb_logs'
+  run_test_after_train: false
+
+train:
+  n_epochs: 100
+  batch_size: 32
+  num_workers: 4
+  gradient_clip_val: 1.0
+  lr: 0.0001
+  weight_decay: 0.0001
+  scheduler_patience: 20
+  early_stopping_patience: 50
+  seed: 42
+
+dataset:
+  name: 'property_prediction'
+  datadir: 'data_filtered'
+  feat_type: 'sog'
+  max_num_nodes: 128
+  property_names: ['power']
+  remove_h: true
+  random_subset: null
+  pin_memory: false
+  
+  # Feature settings - must match pre-training
+  keep_continuous_features: false  # false: use 11-dim one-hot (same as pre-training)
+  
+  # Normalization
+  normalization: null
+  log_transform: ['power']
+
+model:
+  n_layers: 9
+  hidden_dims:
+    dx: 256
+    de: 64
+    dy: 128
+    n_head: 8
+    dim_ffX: 256
+    dim_ffE: 128
+  dropout: 0.1
+  pooling: 'mean'
+  
+  # ========== Pre-trained Weights Configuration ==========
+  # Load pre-trained SOG encoder from conditional diffusion model
+  pretrained_sog_checkpoint: D:/Project/SparseDiff/outputs/cond_sog_nlst/1000e.ckpt
+  
+  # Transfer learning strategy:
+  # Option 1: Freeze encoder, only train head (parameter-efficient, fast)
+  freeze_encoder: false
+  
+  # Option 2: Fine-tune entire model (comment out freeze_encoder or set to false)
+  # freeze_encoder: false
+
+callbacks:
+  early_stopping:
+    enable: true
+    patience: 30
+    monitor: 'val/loss'
+    mode: 'min'
+  
+  model_checkpoint:
+    enable: true
+    monitor: 'val/loss'
+    mode: 'min'
+    save_top_k: 3
+    filename: 'best-{epoch:02d}-{val_mae:.4f}'
+    dirpath: 'checkpoints/power_prediction_pretrained'
+

@@ -1,0 +1,80 @@
+# @package _global_
+# Power prediction experiment (SOG features only)
+
+general:
+  name: 'power_prediction_sog'
+  gpus: 1  # Use CPU to avoid MPS compatibility issues
+  check_val_every_n_epochs: 1
+  num_sanity_val_steps: 0  # Disable sanity check at the beginning to avoid freezing
+
+train:
+  n_epochs: 500
+  batch_size: 32
+  num_workers: 4
+  gradient_clip_val: 1.0
+  lr: 0.0001
+  weight_decay: 0.0001
+  scheduler_patience: 100
+  early_stopping_patience: 200
+
+dataset:
+  name: 'property_prediction'
+  datadir: 'data_filtered'
+  feat_type: 'sog'
+  max_num_nodes: 128  # Filter out graphs with more nodes (e.g., 128, 256). null = no filter
+  property_names: ['power']  # Only predict power
+  remove_h: True
+  random_subset: null  # Use full dataset
+
+  # Feature extraction options
+  keep_continuous_features: true  # Whether to keep continuous features (fain, fanout, etc.) after one-hot encoding
+                                   # If false: only keep one-hot (11-dim for SOG, 24-dim for NLST)
+                                   # If true: keep all features (one-hot + continuous)
+
+  # Normalization options for better training stability
+  # Choose one normalization method:
+  # normalization: 'standard'  # Z-score normalization (mean=0, std=1) - recommended
+  normalization: null      # Try robust scaling - less sensitive to outliers than standard
+  # normalization: 'robust'    # Robust scaling (handles outliers)
+  # normalization: null        # No normalization
+
+  # Log transformation - try without first, then with if needed
+  # log_transform: ['power']  # Apply log(1e-8 + x) transformation for power
+  log_transform: ['power']           # Start without log transformation
+
+model:
+  n_layers: 9
+  hidden_dims:
+    dx: 256
+    de: 64
+    dy: 128
+    n_head: 8
+    dim_ffX: 256
+    dim_ffE: 128
+  dropout: 0.1
+  pooling: 'mean'  # mean, max, or add
+  
+  # Pre-trained SOG encoder checkpoint (optional)
+  # Set this to load pre-trained weights from conditional diffusion model
+  # Only encoder layers (lin_in_X, lin_in_E, lin_in_y, tf_layers) will be loaded
+  pretrained_sog_checkpoint: null  # e.g., D:/Project/SparseDiff/outputs/cond_sog_nlst/1000e.ckpt
+  
+  # Whether to freeze encoder layers (input projection + transformers)
+  # If true: only train regression head and pooling layers (parameter-efficient)
+  # If false: fine-tune entire model end-to-end
+  freeze_encoder: false
+
+callbacks:
+  early_stopping:
+    enable: true
+    patience: 10
+    monitor: 'val/mae'
+    mode: 'min'
+  
+  model_checkpoint:
+    enable: true
+    monitor: 'val/mae'
+    mode: 'min'
+    save_top_k: 3
+    filename: 'best-{epoch:02d}-{val_mae:.4f}'
+    dirpath: 'checkpoints'

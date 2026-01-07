@@ -1,0 +1,27 @@
+# @package _global_
+general:
+    name : 'sog_nlst'
+    gpus : 0  # Use CPU to avoid memory issues
+    test_only: null
+    check_val_every_n_epochs: 5  # Less frequent validation
+    sample_every_val: 20  # Less frequent sampling
+    evaluate_all_checkpoints: False
+    samples_to_generate: 2  # Reduce from 8 to 2 to save memory
+train:
+    n_epochs: 1000
+    batch_size: 4  # Increase from 1 to 4
+    save_model: True
+    num_workers: 0
+    progress_bar: true
+model:
+    n_layers: 9
+    lambda_train: [1, 2]
+    edge_fraction: 1.0
+    hidden_dims: {'dx': 256, 'de': 64, 'dy': 128, 'n_head': 8, 'dim_ffX': 256, 'dim_ffE': 128, 'dim_ffy': 128}
+dataset:
+    name: 'nlst_sog'            # qm9, qm9_positional
+    feat_type: 'sog'            # 'nlst' or 'sog'
+    datadir: 'data_filtered'
+    max_num_nodes: 8         # Filter out graphs with more nodes (e.g., 128, 256). null = no filter
+    random_subset: 0.001  # Increase from 0.001 to 0.05 (about 116 train samples)
+    pin_memory: False

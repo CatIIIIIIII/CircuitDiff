@@ -1,0 +1,66 @@
+# @package _global_
+# Slack prediction with query-based fine-tuning on a pre-trained conditional backbone
+
+general:
+  name: 'slack_query_finetune'
+  gpus: 1
+  check_val_every_n_epochs: 1
+  tensorboard_dir: 'tb_logs'
+  run_test_after_train: false
+
+train:
+  n_epochs: 50
+  batch_size: 32
+  num_workers: 4
+  gradient_clip_val: 1.0
+  lr: 0.0001
+  weight_decay: 0.0001
+  scheduler_patience: 10
+  early_stopping_patience: 20
+  seed: 42
+
+dataset:
+  max_num_nodes: 256
+  name: 'property_prediction'
+  datadir: 'data_filtered'
+  feat_type: 'sog'
+  property_names: ['slack']
+  remove_h: true
+  random_subset: null
+  pin_memory: false
+
+model:
+  type: 'query_finetune'
+  num_virtual_tokens: 8
+  prediction_out_dim: 1
+  dropout: 0.1
+  freeze_backbone: false
+  pretrained_sog_checkpoint: D:/Project/SparseDiff/outputs/cond_sog_nlst/12-01-50-56/checkpoints/cond_sog_nlst/last.ckpt
+  # pretrained_sog_checkpoint: null
+  backbone:
+    checkpoint: null  # Set this to the path of the pre-trained diffusion checkpoint
+    state_dict_key: 'model.model'
+    n_layers: 3
+    hidden_dims:
+      dx: 256
+      de: 64
+      dy: 128
+      n_head: 8
+      dim_ffX: 256
+      dim_ffE: 128
+      dim_ffy: 128
+    dropout: 0.1
+    sn_hidden_dim: 0
+    output_y: false
+    input_dims:
+      X: 36
+      E: 13
+      y: 50
+    condition_dims:
+      X: 11
+      E: 2
+      y: 1
+    output_dims:
+      X: 36
+      E: 13
+      y: 50

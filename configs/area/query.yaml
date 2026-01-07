@@ -1,0 +1,128 @@
+# @package _global_
+# Area prediction with DUAL-BRANCH query-based fine-tuning
+# Uses pre-trained SOG+NLST encoder + learnable virtual query tokens
+
+general:
+  name: 'area_query_finetune'
+  gpus: 1
+  check_val_every_n_epochs: 1
+  num_sanity_val_steps: 0
+  tensorboard_dir: 'tb_logs'
+  run_test_after_train: false
+
+train:
+  n_epochs: 500
+  batch_size: 32
+  num_workers: 4
+  gradient_clip_val: 1.0
+  lr: 0.0001
+  backbone_lr: 0.00002  # Smaller LR for pre-trained backbone
+  weight_decay: 0.0001
+  scheduler_patience: 20
+  early_stopping_patience: 50
+  seed: 42
+
+dataset:
+  name: 'property_prediction'
+  datadir: 'data_filtered'
+  feat_type: 'sog'
+  max_num_nodes: 256  # Area task has diverse graph sizes
+  property_names: ['area']  # Predict area
+  random_subset: null
+  pin_memory: false
+
+  # Property data split: always uses property data for splitting
+  custom_split_ratio: 0.9  # 9:1 train/test split ratio
+  custom_split_seed: 42
+  
+  # Outlier removal: removes top/bottom outliers
+  outlier_removal_ratio: 0.0  # Remove 5% outliers (2.5% top + 2.5% bottom)
+  outlier_removal_side: 'both'  # 'both' (symmetric), 'left' (bottom tail), or 'right' (top tail)
+                                # For right-skewed data (area), symmetric removal is appropriate
+
+  # ⚠️ CRITICAL: Must be TRUE for dual-branch mode
+  keep_continuous_features: true  # Load all 13-dim features (11 one-hot + 2 continuous)
+
+  # Normalization and transformation
+  # Area has large scale differences - log transform + standard normalization recommended
+  normalization: 'standard'  # Z-score normalization after log transform
+  log_transform: ['area']  # Apply log transformation to area before normalization
+
+model:
+  type: 'query_finetune'
+  num_virtual_tokens: 32  # Number of learnable query tokens
+  num_virtual_y: 1  # Number of virtual y features (>1 for ensemble)
+  prediction_out_dim: 1  # Single output for area
+  dropout: 0.1
+  freeze_backbone: false  # Set to true to only train query tokens and prediction head
+  
+  # ========== Architecture Configuration ==========
+  # Full architecture: Virtual Tokens → [NLST Encoder] → Cross-Attention → [Decoder] → Prediction
+  use_nlst_encoder: false         # Virtual tokens go through NLST encoder before cross-attention
+                                 # Requires NLST encoder weights in pretrained checkpoint
+  
+  use_decoder_layers: false      # Skip decoder transformer layers (faster, simpler)
+                                 # Directly use cross-attention output for prediction
+  
+  # ========== Dual-Branch Configuration ==========
+  use_dual_branch: true          # ✅ Enable dual-branch mode
+  num_continuous_features: 2     # fanin + fanout
+  continuous_hidden_dim: 64      # Hidden dimension for continuous branch
+  fusion_method: "concat"        # Fusion method: "concat" or "add"
+  
+  # Pre-trained SOG+NLST encoder checkpoint
+  # Make sure this checkpoint contains both SOG and NLST encoder weights
+  # pretrained_sog_checkpoint: D:\Project\SparseDiff\outputs\cond_sog_nlst\500e_n256.ckpt
+  pretrained_sog_checkpoint: null  # Set to null to train from scratch
+
+  backbone:
+    checkpoint: null
+    state_dict_key: 'model.model'
+    
+    n_layers: 9
+    hidden_dims:
+      dx: 256      # Must match pretrained checkpoint
+      de: 64       # Must match pretrained checkpoint
+      dy: 128      # Must match pretrained checkpoint (NOT 64!)
+      n_head: 8
+      dim_ffX: 256
+      dim_ffE: 128
+      dim_ffy: 128
+    dropout: 0.1
+    sn_hidden_dim: 0
+    output_y: false
+    
+    # Input dimensions (NLST) - must match pretrained checkpoint
+    input_dims:
+      X: 36
+      E: 13
+      y: 50
+    
+    # Condition dimensions (SOG) - must match pretrained checkpoint
+    # For dual-branch: X=11 (discrete branch only)
+    condition_dims:
+      X: 11   # Discrete one-hot dimension (pretrained expects 11)
+      E: 2    # Edge types
+      y: 1    # Global feature
+    
+    output_dims:
+      X: 36
+      E: 13
+      y: 50
+
+callbacks:
+  early_stopping:
+    enable: true
+    patience: 50
+    monitor: 'val/loss'
+    mode: 'min'
+  
+  model_checkpoint:
+    enable: true
+    monitor: 'val/loss'
+    mode: 'min'
+    save_top_k: 3
+    filename: 'best-{epoch:02d}-{val_loss:.4f}'
+    dirpath: 'checkpoints'
+
+

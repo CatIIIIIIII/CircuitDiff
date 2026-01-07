@@ -1,0 +1,26 @@
+# @package _global_
+general:
+    name : 'qm9'
+    gpus : 1
+    test_only: null
+    check_val_every_n_epochs: 1
+    sample_every_val: 10
+    evaluate_all_checkpoints: False
+    samples_to_generate: 8
+train:
+    n_epochs: 1000
+    batch_size: 1
+    save_model: True
+    num_workers: 0
+    progress_bar: true
+model:
+    n_layers: 9
+    lambda_train: [1, 0, 2]
+    edge_fraction: 1.0
+    hidden_dims: {'dx': 256, 'de': 64, 'dy': 128, 'n_head': 8, 'dim_ffX': 256, 'dim_ffE': 128, 'dim_ffy': 128}
+dataset:
+    name: 'qm9'            # qm9, qm9_positional
+    datadir: 'data/qm9/qm9_pyg/'
+    random_subset: 0.01
+    pin_memory: False
+    molecules: True

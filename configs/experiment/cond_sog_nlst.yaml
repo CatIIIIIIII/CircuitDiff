@@ -1,0 +1,32 @@
+# @package _global_
+# Conditional diffusion with SOG as condition and NLST as main input
+general:
+    name: 'cond_sog_nlst'
+    gpus: 1  # Use CPU for testing
+    test_only: null
+    check_val_every_n_epochs: 1
+    sample_every_val: 100
+    number_chain_steps: 5
+    evaluate_all_checkpoints: False
+    samples_to_generate: 0
+    num_sanity_val_steps: 0  # Disable sanity check at the beginning
+train:
+    n_epochs: 1000  # Small number for testing
+    batch_size: 4  # Small batch for testing
+    save_model: True
+    num_workers: 0
+    progress_bar: true  # Disable progress bar for debugging
+model:
+    n_layers: 9  # Fewer layers for testing
+    lambda_train: [5, 2]
+    edge_fraction: 0.5
+    hidden_dims: {'dx': 256, 'de': 64, 'dy': 128, 'n_head': 8, 'dim_ffX': 256, 'dim_ffE': 128, 'dim_ffy': 128}
+    conditional: true  # Flag to use conditional model
+dataset:
+    name: 'sog_nlst_combined'  # New combined dataset
+    datadir: 'data_filtered'
+    max_num_nodes: 64  # Filter out graphs with more nodes
+    random_subset: null  # Small subset for testing
+    pin_memory: False
+    stat_max_samples: 500  # Limit samples for statistics computation (faster init for large datasets)
+

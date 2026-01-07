@@ -1,0 +1,11 @@
+defaults:
+    - _self_
+    - general : general_default
+    - model : discrete
+    - train : train_default
+
+hydra:
+  job:
+    chdir: True
+  run:
+    dir: outputs/${general.name}/${now:%d-%H-%M-%S}

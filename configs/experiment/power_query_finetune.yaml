@@ -1,0 +1,132 @@
+# @package _global_
+# Power prediction with query-based fine-tuning on a pre-trained conditional backbone
+
+general:
+  name: 'power_query_finetune'
+  gpus: 1
+  check_val_every_n_epochs: 1
+  tensorboard_dir: 'tb_logs'
+  run_test_after_train: false
+
+train:
+  n_epochs: 100
+  batch_size: 32
+  num_workers: 4
+  gradient_clip_val: 1.0
+  lr: 0.0001
+  weight_decay: 0.0001
+  scheduler_patience: 20
+  early_stopping_patience: 50
+  seed: 42
+
+dataset:
+  name: 'property_prediction'
+  datadir: 'data_filtered'
+  feat_type: 'sog'
+  max_num_nodes: 128  # Filter out graphs with more nodes (e.g., 128, 256). null = no filter
+  property_names: ['power']  # Only predict power
+  remove_h: true
+  random_subset: null  # Use full dataset
+  pin_memory: false
+
+  # Feature extraction options
+  # ⚠️ IMPORTANT for Dual-Branch Mode: Set keep_continuous_features=true
+  keep_continuous_features: false  # Whether to keep continuous features (fanin, fanout, etc.)
+                                   # If false: only keep one-hot (11-dim for SOG) - Single branch mode
+                                   # If true: keep all features (13-dim for SOG) - Required for dual-branch mode
+
+  # Normalization options for better training stability
+  # Recommended combinations for power prediction:
+  # 1. log_transform + minmax: Best for power (handles wide range, stable gradients)
+  # 2. log_transform + standard: Alternative, mean=0 std=1
+  # 3. No transformation: Use original values (for debugging only)
+  normalization: null   # MinMax scaling [0,1] - RECOMMENDED with log_transform
+  # normalization: 'standard'  # Z-score normalization (mean=0, std=1)
+  # normalization: 'robust'    # Robust scaling (handles outliers)
+  # normalization: null        # No normalization
+
+  # Log transformation - HIGHLY RECOMMENDED for power (reduces scale differences)
+  log_transform: ['power']  # Apply log(x + 1e-8) then normalize
+  # log_transform: []         # No log transformation
+
+model:
+  type: 'query_finetune'
+  num_virtual_tokens: 8      # Number of learnable query tokens
+  prediction_out_dim: 1      # Predicting 1 property (power)
+  dropout: 0.1
+  freeze_backbone: false     # Set to true to only train query tokens and prediction head
+  
+  # ========== Dual-Branch Configuration ==========
+  # Dual-branch architecture: Separate branches for discrete and continuous features
+  use_dual_branch: false     # Enable dual-branch mode (discrete + continuous features)
+                             # ⚠️ Requires dataset.keep_continuous_features=true
+  num_continuous_features: 2 # Number of continuous features (e.g., fanin=1, fanout=1)
+  continuous_hidden_dim: 64  # Hidden dimension for continuous feature branch
+  fusion_method: "concat"    # How to fuse branches: "concat" or "add"
+                             # - "concat": Concatenate and project to hidden_dim
+                             # - "add": Project continuous to hidden_dim and add
+  
+  # Pre-trained SOG encoder checkpoint (if available)
+  # Set this to your pre-trained conditional diffusion model checkpoint
+  pretrained_sog_checkpoint: D:/Project/SparseDiff/outputs/cond_sog_nlst/1000e.ckpt  # Example: D:/Project/SparseDiff/outputs/cond_sog_nlst/.../last.ckpt
+  # pretrained_sog_checkpoint: null
+
+  backbone:
+    # Pre-trained diffusion model checkpoint
+    checkpoint: null  # Set this to the path of the pre-trained diffusion checkpoint
+    state_dict_key: 'model.model'  # Where the model weights are stored in the checkpoint
+    
+    # Model architecture (should match your pre-trained model)
+    n_layers: 9
+    hidden_dims:
+      dx: 256
+      de: 64
+      dy: 128
+      n_head: 8
+      dim_ffX: 256
+      dim_ffE: 128
+      dim_ffy: 128
+    dropout: 0.1
+    sn_hidden_dim: 0
+    output_y: false
+    
+    # Input dimensions (NLST - for diffusion model)
+    input_dims:
+      X: 36   # NLST node types
+      E: 13   # NLST edge types
+      y: 50   # Diffusion timestep encoding
+    
+    # Condition dimensions (SOG - what we use for property prediction)
+    # IMPORTANT: 
+    # - Single-branch mode (use_dual_branch=false):
+    #   * If keep_continuous_features=false: X=11 (one-hot encoding)
+    #   * If keep_continuous_features=true: X=13 (all continuous features)
+    # - Dual-branch mode (use_dual_branch=true):
+    #   * Always set X=11 (discrete branch uses one-hot)
+    #   * Continuous features are handled separately via num_continuous_features
+    condition_dims:
+      X: 11   # SOG: 11 for one-hot (discrete branch in dual-branch mode)
+      E: 2    # SOG: 2 edge types
+      y: 1    # Placeholder
+    
+    # Output dimensions (should match input for autoencoder structure)
+    output_dims:
+      X: 36
+      E: 13
+      y: 50
+
+callbacks:
+  early_stopping:
+    enable: true
+    patience: 30
+    monitor: 'val/loss'
+    mode: 'min'
+  
+  model_checkpoint:
+    enable: true
+    monitor: 'val/loss'
+    mode: 'min'
+    save_top_k: 3
+    filename: 'best-{epoch:02d}-{val_mae:.4f}'
+    dirpath: 'checkpoints/power_query_finetune'
+

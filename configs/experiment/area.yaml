@@ -1,0 +1,60 @@
+# @package _global_
+# Area prediction experiment (SOG features only)
+
+general:
+  name: 'area_prediction_sog'
+  gpus: 1  # Use CPU to avoid MPS compatibility issues
+  check_val_every_n_epochs: 1
+
+train:
+  n_epochs: 200
+  batch_size: 32
+  lr: 0.0001
+  weight_decay: 0.0001
+  scheduler_patience: 15
+  early_stopping_patience: 30
+  gradient_clip_val: 1.0
+  seed: 42
+  num_workers: 4
+  progress_bar: true
+  save_model: true
+
+model:
+  n_layers: 6
+  hidden_dims:
+    dx: 256
+    de: 64
+    dy: 128
+    n_head: 8
+    dim_ffX: 256
+    dim_ffE: 128
+    dim_ffy: 128
+  dropout: 0.1
+  pooling: 'mean'
+
+dataset:
+  name: 'property_prediction'
+  feat_type: 'sog'  # Only SOG features
+  datadir: 'data_filtered'
+  max_num_nodes: 256  # Filter out graphs with more nodes (e.g., 128, 256). null = no filter
+  property_names:
+    - 'area'  # Only predict area
+  random_subset: null  # Use full dataset
+  pin_memory: false
+  
+  # Feature extraction options
+  # If false: only keep one-hot (11-dim for SOG, 24-dim for NLST)
+  # If true: keep all features (one-hot + continuous like fanin, fanout)
+  keep_continuous_features: true
+  
+  # Normalization options for better training stability
+  # Choose one normalization method:
+  normalization: null   # Options: 'standard', 'minmax', 'robust', null
+  # normalization: 'standard'  # Z-score normalization (mean=0, std=1)
+  # normalization: 'minmax'    # Scale to [0,1] range
+  # normalization: null        # No normalization
+
+  # Log transformation (recommended for area due to large scale differences)
+  log_transform: ['area']     # Apply log(1e-8 + x) transformation
+  # log_transform: []          # No log transformation
+
